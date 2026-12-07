@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.0.0 — development preview
+
+- Optional first and next customer response targets with warning and overdue indicators.
+- Monday–Friday working hours, timezone and manually configured holidays; 24/7 remains available.
+- Snapshot of oldest unanswered customer message on active, published email tickets. A recorded agent reply ends the outstanding wait; does not certify email delivery.
+- Scoped NativeModernTheme appearance inheritance and standalone fallback styling.
+- Existing aging baselines, settings routes, color intensity and mobile bar behavior retained.
+- No new database migrations, background tasks or mandatory dependencies.
+- Pending runtime verification: exact core contracts, authorization, SQL performance/portability, settings, list refresh and mobile/app rendering.
+
 ## 1.1.12 - 2026-09-10
 
 ### Fixed
