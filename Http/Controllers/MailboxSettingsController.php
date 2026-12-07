@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Mailbox;
 use Illuminate\Http\Request;
 use Modules\AdamTicketAgingColors\Support\MailboxSettings;
+use Modules\AdamTicketAgingColors\Support\ResponseClock;
 
 class MailboxSettingsController extends Controller
 {
@@ -38,10 +39,10 @@ class MailboxSettingsController extends Controller
         $this->authorize('update', $mailbox);
 
         // Validate user input (keep permissive upper bounds to avoid surprising admins).
-        $request->validate([
+        $rules = [
             'enabled' => 'nullable|in:1',
             'pulse_enabled' => 'nullable|in:1',
-            'baseline' => 'nullable|in:status_change,waiting_since,last_activity',
+            'baseline' => 'nullable|in:status_change,waiting_since,last_activity,response_sla',
             'green_value' => 'nullable|integer|min:0|max:100000',
             'yellow_value' => 'nullable|integer|min:0|max:100000',
             'orange_value' => 'nullable|integer|min:0|max:100000',
@@ -54,7 +55,31 @@ class MailboxSettingsController extends Controller
             'yellow_intensity' => 'nullable|integer|min:5|max:100',
             'orange_intensity' => 'nullable|integer|min:5|max:100',
             'red_intensity' => 'nullable|integer|min:5|max:100',
-        ]);
+            'response_first' => 'required|integer|min:1|max:43200',
+            'response_next' => 'required|integer|min:1|max:43200',
+            'response_warning' => 'required|integer|min:1|max:99',
+            'response_clock' => 'required|in:always,business',
+            'response_timezone' => 'required|string|max:100',
+            'response_start' => 'required|string|max:5',
+            'response_end' => 'required|string|max:5',
+            'response_holidays' => 'nullable|string|max:5000',
+            'response_badge' => 'nullable|in:1',
+        ];
+        $input = $request->only(array_keys($rules));
+        $validator = \Validator::make($input, $rules);
+        $validator->after(function ($validator) use ($input) {
+            if (!$validator->errors()->has('response_timezone') && !$validator->errors()->has('response_start')
+                && !$validator->errors()->has('response_end') && !$validator->errors()->has('response_holidays')) {
+                $calendar = array_merge(ResponseClock::defaults(), $input);
+                $calendar['response_holidays'] = $calendar['response_holidays'] ?? '';
+                if (!ResponseClock::validCalendar($calendar)) {
+                    $validator->errors()->add('response_timezone', __('Use a valid timezone, same-day opening hours, and real holiday dates (YYYY-MM-DD).'));
+                }
+            }
+        });
+        if ($validator->fails()) {
+            return redirect()->back()->withErrors($validator)->withInput($input);
+        }
 
         $defaults = MailboxSettings::defaults();
 
@@ -94,10 +119,15 @@ class MailboxSettingsController extends Controller
         ];
 
         // Normalize baseline values (defensive; validation already covers the common cases).
-        $allowed = ['status_change','last_activity','waiting_since'];
+        $allowed = ['status_change','last_activity','waiting_since','response_sla'];
         if (!in_array($data['baseline'], $allowed)) {
             $data['baseline'] = 'status_change';
         }
+
+        $response = array_intersect_key($input, ResponseClock::defaults());
+        $response['response_badge'] = !empty($input['response_badge']);
+        $response['response_holidays'] = $input['response_holidays'] ?? '';
+        $data = array_merge($data, ResponseClock::normalize($response));
 
         MailboxSettings::saveMailboxSettings((int)$mailbox->id, $data);
 
