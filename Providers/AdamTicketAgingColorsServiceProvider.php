@@ -7,6 +7,8 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Modules\AdamTicketAgingColors\Support\MailboxSettings;
 use App\Thread;
+use App\Conversation;
+use Modules\AdamTicketAgingColors\Support\ResponseClock;
 use Carbon\Carbon;
 
 // Module alias constant (FreeScout best practice)
@@ -17,7 +19,7 @@ if (!defined('ADAMTICKETAGINGCOLORS_MODULE')) {
 class AdamTicketAgingColorsServiceProvider extends ServiceProvider
 {
     const ALIAS = ADAMTICKETAGINGCOLORS_MODULE;
-    const VERSION = '1.1.12';
+    const VERSION = '2.0.0';
 
     public function boot()
     {
@@ -100,7 +102,7 @@ class AdamTicketAgingColorsServiceProvider extends ServiceProvider
             }
 
             $mailboxId = (int)$conversation->mailbox_id;
-            if (!$mailboxId) {
+            if (!$mailboxId || !Auth::check() || !Auth::user()->hasAccessToMailbox($mailboxId)) {
                 return '';
             }
 
@@ -121,6 +123,11 @@ class AdamTicketAgingColorsServiceProvider extends ServiceProvider
             $pulseClass = empty($settings['pulse_enabled']) ? ' adamtac-no-pulse' : '';
 
             $baseline = $settings['baseline'] ?? 'status_change';
+            if ($baseline === 'response_sla') {
+                $snapshots = $request->attributes->get('adamtac_response_snapshots', []);
+                $snapshot = $snapshots[(int)$conversation->id] ?? null;
+                return $snapshot ? 'adamtac-row adamtac-'.$snapshot['level'].$pulseClass : '';
+            }
             $from = null;
 
             if ($baseline === 'status_change') {
@@ -150,7 +157,7 @@ class AdamTicketAgingColorsServiceProvider extends ServiceProvider
             if ($from && !($from instanceof Carbon)) {
                 $from = Carbon::parse($from);
             }
-            if (!$from) {
+            if (!$from || $from->gt($now)) {
                 return '';
             }
 
@@ -208,6 +215,93 @@ class AdamTicketAgingColorsServiceProvider extends ServiceProvider
         return '';
     }
 
+    /**
+     * Batch-read only the authorized visible email conversations.
+     * A later customer follow-up never resets the oldest unanswered message.
+     * Published agent message records are evidence of a recorded response,
+     * not evidence of SMTP delivery.
+     */
+    protected function preloadResponseSnapshots($conversations, array $settings_by_mailbox)
+    {
+        $ids = [];
+        $mailboxes = [];
+        foreach ($conversations as $conversation) {
+            $mailbox_id = (int)$conversation->mailbox_id;
+            $settings = $settings_by_mailbox[$mailbox_id] ?? [];
+            if (!empty($settings['enabled']) && ($settings['baseline'] ?? '') === 'response_sla'
+                && (int)$conversation->type === Conversation::TYPE_EMAIL
+                && (int)$conversation->state === Conversation::STATE_PUBLISHED
+                && $conversation->isActive()) {
+                $id = (int)$conversation->id;
+                $ids[] = $id;
+                $mailboxes[$id] = $mailbox_id;
+            }
+        }
+        $request = request();
+        $snapshots = $request->attributes->get('adamtac_response_snapshots', []);
+        foreach ($conversations as $conversation) {
+            unset($snapshots[(int)$conversation->id]);
+        }
+        $request->attributes->set('adamtac_response_snapshots', $snapshots);
+        if (!$ids) {
+            return;
+        }
+
+        $now = $request->attributes->get('adamtac_now', Carbon::now());
+        $request->attributes->set('adamtac_now', $now);
+        $agent = function ($query, $alias) use ($now) {
+            $query->where($alias.'.type', Thread::TYPE_MESSAGE)
+                ->where($alias.'.state', Thread::STATE_PUBLISHED)
+                ->whereNotNull($alias.'.created_by_user_id')
+                ->where($alias.'.created_at', '<=', $now)
+                ->where(function ($q) use ($alias) {
+                    $q->whereNull($alias.'.subtype')->orWhere($alias.'.subtype', '<>', Thread::SUBTYPE_FORWARD);
+                });
+        };
+
+        try {
+            foreach (array_chunk(array_unique($ids), 200) as $batch) {
+                $waiting = DB::table('threads as c')
+                    ->select('c.conversation_id', DB::raw('MIN(c.created_at) as waiting_at'))
+                    ->whereIn('c.conversation_id', $batch)
+                    ->where('c.type', Thread::TYPE_CUSTOMER)
+                    ->where('c.state', Thread::STATE_PUBLISHED)
+                    ->where('c.created_at', '<=', $now)
+                    ->whereNotExists(function ($q) use ($agent) {
+                        $q->select(DB::raw('1'))->from('threads as a')
+                            ->whereRaw('a.conversation_id = c.conversation_id')
+                            ->whereRaw('(a.created_at > c.created_at OR (a.created_at = c.created_at AND a.id > c.id))');
+                        $agent($q, 'a');
+                    })
+                    ->groupBy('c.conversation_id')->get();
+
+                $previous = DB::table('threads as a')->whereIn('a.conversation_id', $batch);
+                $agent($previous, 'a');
+                $responded = $previous->select('a.conversation_id')->distinct()->pluck('a.conversation_id')->all();
+                $responded = array_fill_keys($responded, true);
+
+                foreach ($waiting as $row) {
+                    $id = (int)$row->conversation_id;
+                    $settings = $settings_by_mailbox[$mailboxes[$id]];
+                    $snapshot = ResponseClock::snapshot(
+                        Carbon::parse($row->waiting_at),
+                        $now,
+                        !isset($responded[$id]),
+                        $settings
+                    );
+                    if ($snapshot) {
+                        $snapshot['badge'] = $settings['response_badge'];
+                        $snapshots[$id] = $snapshot;
+                    }
+                }
+            }
+            $request->attributes->set('adamtac_response_snapshots', $snapshots);
+        } catch (\Throwable $e) {
+            // Optional UI must not break the mailbox. Never log SQL bindings or thread content.
+            \Log::warning('Ticket Aging Colors: response snapshot unavailable', ['exception_class' => get_class($e)]);
+        }
+    }
+
     protected function registerHooks(): void
     {
         // Add a mailbox left menu entry (separate page like other mailbox settings).
@@ -229,19 +323,26 @@ class AdamTicketAgingColorsServiceProvider extends ServiceProvider
             // Fast exit: if none of the mailboxes on this page has the module enabled,
             // skip any additional DB work.
             $mailboxIds = [];
+            if (!Auth::check()) {
+                return $conversations;
+            }
             foreach ($conversations as $c) {
                 if (!isset($c->mailbox_id)) {
                     continue;
                 }
-                $mailboxIds[(int)$c->mailbox_id] = true;
+                if (Auth::user()->hasAccessToMailbox((int)$c->mailbox_id)) {
+                    $mailboxIds[(int)$c->mailbox_id] = true;
+                }
             }
 
+            $settings_by_mailbox = [];
             $anyEnabled = false;
             $needsStatusChangeBaseline = false;
             $needsWaitingSinceBaseline = false;
             foreach (array_keys($mailboxIds) as $mid) {
                 try {
                     $s = MailboxSettings::getMergedForMailbox((int)$mid);
+                    $settings_by_mailbox[$mid] = $s;
                     if (!empty($s['enabled'])) {
                         $anyEnabled = true;
                         $baseline = $s['baseline'] ?? 'status_change';
@@ -260,10 +361,15 @@ class AdamTicketAgingColorsServiceProvider extends ServiceProvider
                 return $conversations;
             }
 
+            request()->attributes->set('adamtac_mailbox_settings_cache', $settings_by_mailbox);
+            $this->preloadResponseSnapshots($conversations, $settings_by_mailbox);
+
             // Collect conversation IDs
             $ids = [];
             foreach ($conversations as $c) {
-                $ids[] = $c->id;
+                if (isset($settings_by_mailbox[(int)$c->mailbox_id])) {
+                    $ids[] = (int)$c->id;
+                }
             }
 
             $map = [];
@@ -288,7 +394,7 @@ class AdamTicketAgingColorsServiceProvider extends ServiceProvider
             if ($needsWaitingSinceBaseline && $folderId) {
                 try {
                     $folder = \App\Folder::find((int)$folderId);
-                    if ($folder) {
+                    if ($folder && Auth::user()->hasAccessToMailbox((int)$folder->mailbox_id)) {
                         $waitingSinceField = $folder->getWaitingSinceField();
                     }
                 } catch (\Throwable $e) {
@@ -332,6 +438,13 @@ class AdamTicketAgingColorsServiceProvider extends ServiceProvider
             }
 
             echo '<span class="adamtac-row-marker" data-adamtac-class="'.e($cls).'" aria-hidden="true"></span>';
+            $snapshots = request()->attributes->get('adamtac_response_snapshots', []);
+            $snapshot = $snapshots[(int)$conversation->id] ?? null;
+            if ($snapshot && $snapshot['badge']) {
+                $target = $snapshot['first'] ? __('First response') : __('Next response');
+                $label = $snapshot['remaining'] === 0 ? __('Overdue') : __(':minutes min left', ['minutes' => $snapshot['remaining']]);
+                echo '<span class="adamtac-response-badge adamtac-response-'.$snapshot['level'].'" title="'.e($target.': '.$label).'">'.e($label).'</span> ';
+            }
         }, 10, 1);
 
         // Expose settings to the layout so CSS variables can be set per mailbox view.
