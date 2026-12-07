@@ -14,14 +14,26 @@
   </div>
 
   @include('partials/flash_messages')
+  @if ($errors->any())
+    <div class="alert alert-danger" role="alert">
+      <ul>
+        @foreach ($errors->all() as $error)
+          <li>{{ $error }}</li>
+        @endforeach
+      </ul>
+    </div>
+  @endif
 
   <div class="row-container adamtac-settings">
+    <p class="adamtac-context">{{ $mailbox->name }} &middot; {{ __('Ticket prioritization and response targets') }}</p>
     <div class="row">
       <div class="col-xs-12">
 
         <form class="form-horizontal margin-top" method="POST" action="{{ route('adamticketagingcolors.mailboxes.settings.save', ['id' => $mailbox->id]) }}">
           {{ csrf_field() }}
 
+          <div class="adamtac-section">
+          <h4>{{ __('Essentials') }}</h4>
           <div class="form-group">
             <label for="enabled" class="col-sm-2 control-label">{{ __('adamticketagingcolors::messages.enabled') }}</label>
             <div class="col-sm-6">
@@ -31,7 +43,7 @@
                     <input type="checkbox" name="enabled" value="1" id="enabled" class="onoffswitch-checkbox" @if (!empty($settings['enabled']))checked="checked"@endif>
                     <label class="onoffswitch-label" for="enabled"></label>
                   </div>
-                  <i class="glyphicon glyphicon-info-sign icon-info icon-info-inline" data-toggle="popover" data-trigger="hover" data-html="true" data-placement="left" data-title="{{ __('adamticketagingcolors::messages.title') }}" data-content="{{ __('adamticketagingcolors::messages.enabled_help') }}"></i>
+                  <i class="glyphicon glyphicon-info-sign icon-info icon-info-inline" data-toggle="popover" data-trigger="hover" data-html="false" data-placement="left" data-title="{{ __('adamticketagingcolors::messages.title') }}" data-content="{{ __('adamticketagingcolors::messages.enabled_help') }}"></i>
                 </div>
               </div>
             </div>
@@ -61,6 +73,7 @@
                 <option value="status_change" @if (($settings['baseline'] ?? '') === 'status_change')selected="selected"@endif>{{ __('adamticketagingcolors::messages.baseline_status_change') }}</option>
                 <option value="last_activity" @if (($settings['baseline'] ?? '') === 'last_activity')selected="selected"@endif>{{ __('adamticketagingcolors::messages.baseline_last_activity') }}</option>
                 <option value="waiting_since" @if (($settings['baseline'] ?? '') === 'waiting_since')selected="selected"@endif>{{ __('adamticketagingcolors::messages.baseline_waiting_since') }}</option>
+                <option value="response_sla" @if(old('baseline', $settings['baseline']) === 'response_sla') selected @endif>{{ __('Outstanding customer response target') }}</option>
               </select>
               <p class="block-help">
                 {{ __('adamticketagingcolors::messages.waiting_since_help') }}
@@ -71,6 +84,58 @@
             </div>
           </div>
 
+          </div>
+          <section class="adamtac-section" aria-labelledby="adamtac-response-heading">
+            <h4 id="adamtac-response-heading">{{ __('Response targets') }}</h4>
+            <p class="adamtac-context">{{ __('Used only when Outstanding customer response target is selected. Active email tickets without an outstanding customer message are not marked. Targets measure recorded agent responses, not email delivery.') }}</p>
+            <div class="adamtac-target-grid">
+              @foreach (['response_first' => __('First response (minutes)'), 'response_next' => __('Next response (minutes)'), 'response_warning' => __('Warning after (%)')] as $key => $label)
+                <div>
+                  <label for="{{ $key }}">{{ $label }}</label>
+                  <input type="number" id="{{ $key }}" name="{{ $key }}" class="form-control" min="1" max="{{ $key === 'response_warning' ? 99 : 43200 }}" required value="{{ old($key, $settings[$key]) }}">
+                </div>
+              @endforeach
+            </div>
+            <div class="checkbox">
+              <label><input type="checkbox" name="response_badge" value="1" @if(old('response_first') !== null ? old('response_badge') : $settings['response_badge']) checked @endif> {{ __('Show remaining response time beside the subject') }}</label>
+            </div>
+            <p class="adamtac-context">{{ __('Time is calculated on page load or when the ticket list refreshes.') }}</p>
+            <details class="adamtac-calendar" open>
+              <summary>{{ __('Working calendar') }}</summary>
+              <div class="adamtac-target-grid">
+                <div>
+                  <label for="response_clock">{{ __('Clock') }}</label>
+                  <select id="response_clock" name="response_clock" class="form-control">
+                    <option value="always" @if(old('response_clock', $settings['response_clock']) === 'always') selected @endif>{{ __('24/7') }}</option>
+                    <option value="business" @if(old('response_clock', $settings['response_clock']) === 'business') selected @endif>{{ __('Monday–Friday working hours') }}</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="response_timezone">{{ __('Timezone') }}</label>
+                  <select id="response_timezone" name="response_timezone" class="form-control">
+                    @foreach (\DateTimeZone::listIdentifiers() as $zone)
+                      <option value="{{ $zone }}" @if(old('response_timezone', $settings['response_timezone']) === $zone) selected @endif>{{ $zone }}</option>
+                    @endforeach
+                  </select>
+                </div>
+                <div>
+                  <label for="response_start">{{ __('Opens') }}</label>
+                  <input type="time" id="response_start" name="response_start" class="form-control" required value="{{ old('response_start', $settings['response_start']) }}">
+                </div>
+                <div>
+                  <label for="response_end">{{ __('Closes') }}</label>
+                  <input type="time" id="response_end" name="response_end" class="form-control" required value="{{ old('response_end', $settings['response_end']) }}">
+                </div>
+              </div>
+              <label for="response_holidays">{{ __('Holidays (optional)') }}</label>
+              <textarea id="response_holidays" name="response_holidays" class="form-control" rows="3" maxlength="5000" placeholder="2026-12-25">{{ old('response_holidays', $settings['response_holidays']) }}</textarea>
+              <p class="adamtac-context">{{ __('Enter local dates as YYYY-MM-DD, separated by commas or new lines. Working hours must start and end on the same day.') }}</p>
+            </details>
+          </section>
+
+          <section class="adamtac-section" aria-labelledby="adamtac-aging-heading">
+          <h4 id="adamtac-aging-heading">{{ __('Aging thresholds and appearance') }}</h4>
+          <p class="adamtac-context">{{ __('Thresholds apply to the original aging modes. Color intensity and pulse also apply to response targets.') }}</p>
           <div class="form-group">
             <label class="col-sm-2 control-label">{{ __('adamticketagingcolors::messages.rules') }}</label>
             <div class="col-sm-10">
@@ -82,7 +147,7 @@
               </p>
 
               <div class="row">
-                <div class="col-sm-3">
+                <div class="col-sm-6 adamtac-threshold">
                   <h4 class="margin-top-0">{{ __('adamticketagingcolors::messages.new') }}</h4>
 
                   <label>{{ __('adamticketagingcolors::messages.threshold') }}</label>
@@ -118,7 +183,7 @@
                   </div>
                 </div>
 
-                <div class="col-sm-3">
+                <div class="col-sm-6 adamtac-threshold">
                   <h4 class="margin-top-0">{{ __('adamticketagingcolors::messages.level_1') }}</h4>
 
                   <label>{{ __('adamticketagingcolors::messages.threshold') }}</label>
@@ -154,7 +219,7 @@
                   </div>
                 </div>
 
-                <div class="col-sm-3">
+                <div class="col-sm-6 adamtac-threshold">
                   <h4 class="margin-top-0">{{ __('adamticketagingcolors::messages.level_2') }}</h4>
 
                   <label>{{ __('adamticketagingcolors::messages.threshold') }}</label>
@@ -190,7 +255,7 @@
                   </div>
                 </div>
 
-                <div class="col-sm-3">
+                <div class="col-sm-6 adamtac-threshold">
                   <h4 class="margin-top-0">{{ __('adamticketagingcolors::messages.level_3') }}</h4>
 
                   <label>{{ __('adamticketagingcolors::messages.threshold') }}</label>
@@ -229,6 +294,7 @@
             </div>
           </div>
 
+          </section>
           <div class="form-group">
             <div class="col-sm-6 col-sm-offset-2">
               <button type="submit" class="btn btn-primary">{{ __('adamticketagingcolors::messages.save') }}</button>
