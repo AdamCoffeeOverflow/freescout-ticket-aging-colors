@@ -31,7 +31,7 @@ class MailboxSettings
 
     public static function defaults(): array
     {
-        return [
+        return array_merge(ResponseClock::defaults(), [
 
             'enabled'        => (bool)\Config::get(self::ALIAS.'.options.enabled.default', true),
             'pulse_enabled'  => (bool)\Config::get(self::ALIAS.'.options.pulse_enabled.default', true),
@@ -59,7 +59,7 @@ class MailboxSettings
             'orange_color'   => \Config::get(self::ALIAS.'.options.orange_color.default', '#FF9800'),
             'red_color'      => \Config::get(self::ALIAS.'.options.red_color.default', '#B71C1C'),
 
-        ];
+        ]);
     }
 
     public static function optionKey(int $mailboxId): string
@@ -176,6 +176,7 @@ class MailboxSettings
             'red_value','red_unit','red_intensity','red_color',
         ]));
 
+        $merged = array_merge($merged, ResponseClock::normalize(self::getMailboxSettings($mailboxId)));
         self::$mergedCache[$mailboxId] = $merged;
         return self::$mergedCache[$mailboxId];
     }
