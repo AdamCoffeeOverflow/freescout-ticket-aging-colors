@@ -268,3 +268,55 @@
         background-color: rgba(var(--adamtac-red-rgb), calc(var(--adamtac-red-intensity) / 100)) !important;
     }
 }
+
+
+/* Optional shared NativeModernTheme contract; standalone fallbacks. */
+.adamtac-settings {
+    color: var(--nmt-ink, #26313e);
+    font-family: var(--nmt-ui-font, inherit);
+}
+.adamtac-context {
+    color: var(--nmt-muted, #64748b);
+    font-size: 13px;
+    margin: 0 0 12px;
+}
+.adamtac-section {
+    padding: 18px;
+    margin-bottom: 14px;
+    background: var(--nmt-surface, #fff);
+    border: 1px solid var(--nmt-line, #dce1e7);
+    border-radius: var(--nmt-panel-radius, 8px);
+}
+.adamtac-section h4 { margin: 0 0 14px; font-size: 15px; font-weight: 600; }
+.adamtac-target-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: var(--nmt-ui-gap, 12px);
+    margin-bottom: 12px;
+}
+.adamtac-target-grid > div { min-width: 0; }
+.adamtac-settings .form-control { max-width: 100%; border-radius: var(--nmt-radius, 5px); }
+.adamtac-calendar { border-top: 1px solid var(--nmt-line, #dce1e7); padding-top: 12px; }
+.adamtac-calendar summary { cursor: pointer; font-weight: 600; margin-bottom: 12px; }
+.adamtac-threshold { padding-bottom: 16px; }
+.adamtac-response-badge {
+    display: inline-block;
+    vertical-align: baseline;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.5;
+    padding: 1px 5px;
+    margin-right: 4px;
+    border: 1px solid currentColor;
+    border-radius: var(--nmt-badge-radius, 4px);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    background: var(--nmt-surface, #fff);
+}
+.adamtac-response-green { color: #28763a; }
+.adamtac-response-orange { color: #a44c0a; }
+.adamtac-response-red { color: #a51c28; }
+@media (max-width: 767px) {
+    .adamtac-section { padding: 12px; }
+    .adamtac-target-grid { grid-template-columns: minmax(0, 1fr); }
+}
