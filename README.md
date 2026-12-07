@@ -15,6 +15,20 @@ FreeScout module that adds a **left-side aging accent bar** on each conversation
 ![Recording2026-02-10122818-ezgif com-loop-count](https://github.com/user-attachments/assets/f58c38de-805b-40bb-8c71-5402ee73ad7d)
 
 
+## Development preview: response targets (v2.0.0)
+
+The original three aging baselines remain available. In mailbox settings, choose **Outstanding customer response target** to use first/next response targets instead of legacy aging thresholds. New mode is opt-in; no database migration is needed.
+
+- First response defaults to 240 minutes; next response defaults to 480 minutes; warning defaults to 75% of the target.
+- Counts from the oldest published customer message without a later published, non-forward agent message. Customer follow-ups do not reset the clock. Notes and drafts do not satisfy the target.
+- Active published email conversations only. Pending and closed tickets are not evaluated; reopening does not erase outstanding history. This is a snapshot, not a historical SLA ledger or a delivery guarantee.
+- Select 24/7 or Monday–Friday hours in a named timezone. Optional holidays are local ISO dates. Same-day hours only; no overnight shifts.
+- The optional subject badge updates with page/list reloads. The original accent bar and reduced-motion behavior remain available. Semantic urgency colors stay independent of NativeModernTheme; settings and badge shape inherit its optional appearance tokens.
+
+### Verification before release
+
+Run `php tests/response_clock.php` and lint PHP/JS. Then test on the actual FreeScout core and PHP versions: activation/upgrade, admin and restricted mailbox access, same-second threads, notes/drafts/forwards, imports/automated replies, folder/search list refresh, cross-mailbox palettes, business-calendar DST, query plans on MySQL and PostgreSQL, mobile/app and NativeModernTheme on/off. No historical SLA reporting, resolution target, live countdown, dashboard aggregation, or official SLA-specific integration is claimed. No public release until these checks pass.
+
 ## What it does
 
 - Applies **only** to tickets in **Active** status.
