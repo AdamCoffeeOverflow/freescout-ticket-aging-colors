@@ -1,0 +1,32 @@
+name: Publish approved compatibility draft
+on:
+  push:
+    branches: ['release-draft/1.1.14']
+    paths: ['.github/workflows/publish-approved-draft.yml']
+permissions:
+  contents: write
+concurrency:
+  group: publish-v1.1.14
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Verify merged tree and publish existing assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          main_tree="$(gh api "repos/$GH_REPO/commits/main" --jq '.commit.tree.sha')"
+          test "$main_tree" = 'a404aca70f85799e77436d36d81317a39a18943d'
+          endpoint="repos/$GH_REPO/releases/480500906"
+          current="$(gh api "$endpoint")"
+          jq -e --arg tag 'v1.1.14' --arg target '5f78cad2d1c8e9b177edf0e8e0fe8581403f5573' --argjson ids '[874972478]' '(.tag_name == $tag) and (.target_commitish == $target) and ([.assets[].id] | sort == ($ids | sort)) and (all(.assets[]; .state == "uploaded"))' <<< "$current" >/dev/null
+          if jq -e '.draft == false' <<< "$current" >/dev/null; then
+            echo 'Already published; nothing to change.'
+            exit 0
+          fi
+          gh api --method PATCH "$endpoint" -F draft=false -f make_latest=true --jq '{tag_name,draft,published_at,html_url,assets:[.assets[].name]}'
+          gh api "$endpoint" --jq '.draft' | grep -Fx false
