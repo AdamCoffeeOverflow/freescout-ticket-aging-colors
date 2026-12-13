@@ -1,6 +1,13 @@
 # Changelog
 
-## 1.1.13 - UNRELEASED
+## 1.1.14 - UNRELEASED
+
+### Fixed
+
+- Reuses FreeScout 1.8.255's existing active-row indicator for configured aging colors, intensity and pulse settings.
+- Preserves the older layout and mobile marker, with native theme surfaces for optional column highlights.
+
+## 1.1.13 - 2026-12-13
 
 ### Added
 

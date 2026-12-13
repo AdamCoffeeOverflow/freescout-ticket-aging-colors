@@ -66,6 +66,8 @@ FreeScout creates `/public/modules/adamticketagingcolors` as a symlink to the mo
 
 ## Compatibility
 
+- FreeScout 1.8.255: desktop aging colors reuse the core active-row indicator instead of painting a second bar. Mobile retains the existing marker because the native bar is desktop-only. Source checked; live FreeScout verification pending.
+
 - Built using FreeScout’s module hooks and options conventions.
 - No database migrations or schema changes.
 - Tested against FreeScout 1.8.x (module.json `requiredAppVersion: 1.8.0`).
