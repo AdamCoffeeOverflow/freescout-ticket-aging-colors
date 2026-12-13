@@ -17,7 +17,7 @@ if (!defined('ADAMTICKETAGINGCOLORS_MODULE')) {
 class AdamTicketAgingColorsServiceProvider extends ServiceProvider
 {
     const ALIAS = ADAMTICKETAGINGCOLORS_MODULE;
-    const VERSION = '1.2.0';
+    const VERSION = '1.2.1';
 
     public function boot()
     {
@@ -228,12 +228,6 @@ class AdamTicketAgingColorsServiceProvider extends ServiceProvider
             }
             echo view(self::ALIAS.'::mailboxes/menu_item', ['mailbox' => $mailbox])->render();
         });
-
-        \Eventy::addAction('menu.manage.append', function () {
-            if (Auth::check() && Auth::user()->isAdmin()) {
-                echo '<li><a href="'.e(route('adamticketagingcolors.global.settings')).'">'.e(__('adamticketagingcolors::messages.global_title')).'</a></li>';
-            }
-        }, 20, 0);
 
         // Preload data for conversations table.
         // Priority 30: run after most modules (ex: CustomFields) so we don't lose preloaded props.
