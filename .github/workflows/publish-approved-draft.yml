@@ -20,7 +20,8 @@ jobs:
         run: |
           set -euo pipefail
           main_tree="$(gh api "repos/$GH_REPO/commits/main" --jq '.commit.tree.sha')"
-          test "$main_tree" = 'a404aca70f85799e77436d36d81317a39a18943d'
+          echo "Current main tree: $main_tree"
+          test "$main_tree" = 'a404aca70f85799e77436b36d81317a39a18943d'
           endpoint="repos/$GH_REPO/releases/480500906"
           current="$(gh api "$endpoint")"
           jq -e --arg tag 'v1.1.14' --arg target '5f78cad2d1c8e9b177edf0e8e0fe8581403f5573' --argjson ids '[874972478]' '(.tag_name == $tag) and (.target_commitish == $target) and ([.assets[].id] | sort == ($ids | sort)) and (all(.assets[]; .state == "uploaded"))' <<< "$current" >/dev/null
