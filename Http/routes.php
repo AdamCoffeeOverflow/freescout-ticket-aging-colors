@@ -7,6 +7,11 @@ Route::group([
     'prefix'     => \Helper::getSubdirectory(),
     'namespace'  => 'Modules\AdamTicketAgingColors\Http\Controllers'
 ], function () {
+    Route::get('/ticket-aging-colors/global-settings', ['uses' => 'MailboxSettingsController@editGlobal', 'middleware' => ['roles'], 'roles' => ['admin']])
+        ->name('adamticketagingcolors.global.settings');
+    Route::post('/ticket-aging-colors/global-settings', ['uses' => 'MailboxSettingsController@saveGlobal', 'middleware' => ['roles'], 'roles' => ['admin']])
+        ->name('adamticketagingcolors.global.settings.save');
+
     // Use mailbox settings namespace to avoid conflict with core /mailbox/{id}/{folder_id} route.
     Route::get('/mailbox/settings/{id}/ticket-aging-colors', 'MailboxSettingsController@edit')
         ->name('adamticketagingcolors.mailboxes.settings');

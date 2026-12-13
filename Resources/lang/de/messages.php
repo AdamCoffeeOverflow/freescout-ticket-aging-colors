@@ -32,4 +32,10 @@ return [
     'color_intensity' => 'Farbintensität',
     'save' => 'Speichern',
     'settings_saved' => 'Einstellungen gespeichert',
+    'global_title' => 'Farben nach Liegezeit — Globales Postfach',
+    'global_mode' => 'Konfiguration des globalen Postfachs',
+    'global_inherit' => 'Einstellungen des ursprünglichen Postfachs verwenden',
+    'global_custom' => 'Eigene Einstellungen für das globale Postfach verwenden',
+    'global_help' => 'Eigene Regeln gelten nur im globalen Postfach. Im Vererbungsmodus werden die folgenden Einstellungen gespeichert, aber nicht angewendet. Normale Postfacheinstellungen bleiben unverändert.',
+    'save_failed' => 'Die gespeicherten Einstellungen konnten nicht überprüft werden.',
 ];

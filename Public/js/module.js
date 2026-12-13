@@ -49,6 +49,27 @@
 
             safeAddAgingClasses(row, marker.getAttribute('data-adamtac-class'));
 
+            // Each conversation carries its own sanitized settings. CSSOM writes
+            // also work when the table has been replaced by an AJAX response.
+            if (row) {
+                ['green', 'yellow', 'orange', 'red'].forEach(function (level) {
+                    var color = marker.getAttribute('data-adamtac-' + level + '-color');
+                    var intensity = marker.getAttribute('data-adamtac-' + level + '-intensity');
+                    if (!/^#[0-9a-f]{6}$/i.test(color || '') || !/^\d{1,3}$/.test(intensity || '')) return;
+                    var rgb = [color.slice(1, 3), color.slice(3, 5), color.slice(5, 7)].map(function (part) {
+                        return parseInt(part, 16);
+                    }).join(', ');
+                    var targets = [row];
+                    if (row.nextElementSibling && row.nextElementSibling.classList.contains('cf-conv-row')) {
+                        targets.push(row.nextElementSibling);
+                    }
+                    targets.forEach(function (target) {
+                        target.style.setProperty('--adamtac-' + level + '-rgb', rgb);
+                        target.style.setProperty('--adamtac-' + level + '-intensity', String(Math.max(5, Math.min(100, Number(intensity)))));
+                    });
+                });
+            }
+
             marker.setAttribute('data-adamtac-applied', '1');
         }
     }
