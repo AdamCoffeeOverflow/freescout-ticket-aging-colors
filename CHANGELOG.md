@@ -1,13 +1,13 @@
 # Changelog
 
-## 1.2.0-rc.1 — Release candidate
+## 1.2.0 - 2026-12-13
 
 - Add admin-only Global Mailbox profile with inherit/custom modes.
 - Apply individual row palette and intensity in mixed-mailbox tables.
 - Avoid interpreting synthetic Global Mailbox folder IDs as real folders.
-- Paid-module integration pending installation testing; do not publish as stable yet.
+- Paid-module integration still requires live installation testing.
 
-## 1.1.14 - UNRELEASED
+## 1.1.14 - 2026-12-13
 
 ### Fixed
 
