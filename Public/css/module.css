@@ -307,21 +307,21 @@
         --adamtac-wash: var(--adamtac-red-rgb);
     }
 
-    tr.adamtac-row.adamtac-hl-customer td.conv-cb,
-    tr.adamtac-row.adamtac-hl-customer td.conv-customer,
-    tr.adamtac-row.adamtac-hl-subject td.conv-attachment,
-    tr.adamtac-row.adamtac-hl-subject td.conv-subject,
-    tr.adamtac-row.adamtac-hl-subject td.conv-thread-count {
+    tr.adamtac-row:not(.selected):not(:hover).adamtac-hl-customer td.conv-cb,
+    tr.adamtac-row:not(.selected):not(:hover).adamtac-hl-customer td.conv-customer,
+    tr.adamtac-row:not(.selected):not(:hover).adamtac-hl-subject td.conv-attachment,
+    tr.adamtac-row:not(.selected):not(:hover).adamtac-hl-subject td.conv-subject,
+    tr.adamtac-row:not(.selected):not(:hover).adamtac-hl-subject td.conv-thread-count {
         animation: none !important;
         background-color: rgba(var(--adamtac-wash), 0.18) !important;
         background-color: var(--adamtac-wash-light, rgba(var(--adamtac-wash), 0.18)) !important;
     }
 
-    .dm tr.adamtac-row.adamtac-hl-customer td.conv-cb,
-    .dm tr.adamtac-row.adamtac-hl-customer td.conv-customer,
-    .dm tr.adamtac-row.adamtac-hl-subject td.conv-attachment,
-    .dm tr.adamtac-row.adamtac-hl-subject td.conv-subject,
-    .dm tr.adamtac-row.adamtac-hl-subject td.conv-thread-count {
+    .dm tr.adamtac-row:not(.selected):not(:hover).adamtac-hl-customer td.conv-cb,
+    .dm tr.adamtac-row:not(.selected):not(:hover).adamtac-hl-customer td.conv-customer,
+    .dm tr.adamtac-row:not(.selected):not(:hover).adamtac-hl-subject td.conv-attachment,
+    .dm tr.adamtac-row:not(.selected):not(:hover).adamtac-hl-subject td.conv-subject,
+    .dm tr.adamtac-row:not(.selected):not(:hover).adamtac-hl-subject td.conv-thread-count {
         background-color: rgba(var(--adamtac-wash), 0.16) !important;
         background-color: var(--adamtac-wash-dark, rgba(var(--adamtac-wash), 0.16)) !important;
     }
