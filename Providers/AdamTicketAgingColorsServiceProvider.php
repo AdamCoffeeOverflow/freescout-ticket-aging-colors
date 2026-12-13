@@ -17,7 +17,7 @@ if (!defined('ADAMTICKETAGINGCOLORS_MODULE')) {
 class AdamTicketAgingColorsServiceProvider extends ServiceProvider
 {
     const ALIAS = ADAMTICKETAGINGCOLORS_MODULE;
-    const VERSION = '1.2.0-rc.1';
+    const VERSION = '1.2.0';
 
     public function boot()
     {

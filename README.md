@@ -54,7 +54,7 @@ Settings are stored per mailbox using FreeScout options with the prefix:
 
 The **Breathing / pulse effect** setting is enabled by default for backward compatibility. Disable it to keep the same color and configured intensity without animation.
 
-### Global Mailbox (1.2.0 release candidate)
+### Global Mailbox (1.2.0)
 
 Administrators can open **Manage → Ticket Aging Colors — Global Mailbox** and choose original mailbox settings or an independent custom profile. Mixed mailbox rows now carry their own palette and intensity. The custom profile is limited to the matched `global-mailbox` route family documented in [core issue #1679](https://github.com/freescout-help-desk/freescout/issues/1679). Global waiting-since uses `last_reply_at` for active tickets instead of looking up synthetic folder IDs ([core issue #5364](https://github.com/freescout-help-desk/freescout/issues/5364)). Paid-module rendering and AJAX routes require confirmation by an installation owner. No query permissions or mailbox ownership change.
 
