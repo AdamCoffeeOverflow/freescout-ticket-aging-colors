@@ -17,6 +17,12 @@
 
   @include('partials/flash_messages')
 
+  @if (empty($isGlobal) && Auth::check() && Auth::user()->isAdmin() && \App\Module::isActive('globalmailbox'))
+    <p>
+      <a href="{{ route('adamticketagingcolors.global.settings') }}">{{ __('adamticketagingcolors::messages.global_mode') }}</a>
+    </p>
+  @endif
+
   <div class="row-container adamtac-settings">
     <div class="row">
       <div class="col-xs-12">

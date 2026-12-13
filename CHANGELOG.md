@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.1 - 2026-12-13
+
+### Fixed
+
+- Keep the legacy layout view safe when called without conversation row data during module upgrades.
+- Remove the separate Manage menu entry. Global Mailbox configuration is linked from the existing Ticket Aging Colors mailbox settings for administrators when Global Mailbox is active.
+
 ## 1.2.0 - 2026-12-13
 
 - Add admin-only Global Mailbox profile with inherit/custom modes.
