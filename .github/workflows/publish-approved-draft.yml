@@ -1,0 +1,24 @@
+name: Publish approved Global Mailbox test release
+on:
+  push:
+    branches: ['release-draft/1.2.0-rc.1']
+    paths: ['.github/workflows/publish-approved-draft.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Publish existing candidate without changing stable
+        shell: bash
+        run: |
+          set -euo pipefail
+          endpoint="repos/$GH_REPO/releases/480588115"
+          current="$(gh api "$endpoint")"
+          jq -e '.tag_name == "v1.2.0-rc.1" and .prerelease == true and .target_commitish == "56a3279f65f9cebad14b86afffcbebd05498c881" and ([.assets[].id] == [875371610]) and .assets[0].state == "uploaded"' <<< "$current" >/dev/null
+          test "$(gh api "repos/$GH_REPO/releases/latest" --jq '.tag_name')" = 'v1.1.14'
+          gh api --method PATCH "$endpoint" -F draft=false -F prerelease=true -f make_latest=false --jq '{tag_name,draft,prerelease,html_url}'
+          test "$(gh api "repos/$GH_REPO/releases/latest" --jq '.tag_name')" = 'v1.1.14'
