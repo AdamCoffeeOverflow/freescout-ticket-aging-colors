@@ -32,4 +32,10 @@ return [
     'color_intensity' => 'Color Intensity',
     'save' => 'Save',
     'settings_saved' => 'Settings saved',
+    'global_title' => 'Ticket Aging Colors — Global Mailbox',
+    'global_mode' => 'Global Mailbox configuration',
+    'global_inherit' => 'Use original mailbox settings',
+    'global_custom' => 'Use custom Global Mailbox settings',
+    'global_help' => 'Custom rules apply only in the Global Mailbox view, including its own enabled switch. In inherit mode the settings below are saved but not applied. Ordinary mailbox settings are unchanged.',
+    'save_failed' => 'Settings could not be verified after saving.',
 ];

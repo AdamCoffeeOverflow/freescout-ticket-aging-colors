@@ -1,16 +1,18 @@
 @extends('layouts.app')
 
-@section('title_full', __('adamticketagingcolors::messages.title').' - '.$mailbox->name)
+@section('title_full', !empty($isGlobal) ? __('adamticketagingcolors::messages.global_title') : __('adamticketagingcolors::messages.title').' - '.$mailbox->name)
 
 @section('sidebar')
-  @include('partials/sidebar_menu_toggle')
-  @include('mailboxes/sidebar_menu')
+  @if (empty($isGlobal))
+    @include('partials/sidebar_menu_toggle')
+    @include('mailboxes/sidebar_menu')
+  @endif
 @endsection
 
 @section('content')
 
   <div class="section-heading">
-    {{ __('adamticketagingcolors::messages.title') }}
+    {{ !empty($isGlobal) ? __('adamticketagingcolors::messages.global_title') : __('adamticketagingcolors::messages.title') }}
   </div>
 
   @include('partials/flash_messages')
@@ -19,8 +21,21 @@
     <div class="row">
       <div class="col-xs-12">
 
-        <form class="form-horizontal margin-top" method="POST" action="{{ route('adamticketagingcolors.mailboxes.settings.save', ['id' => $mailbox->id]) }}">
+        <form class="form-horizontal margin-top" method="POST" action="{{ !empty($isGlobal) ? route('adamticketagingcolors.global.settings.save') : route('adamticketagingcolors.mailboxes.settings.save', ['id' => $mailbox->id]) }}">
           {{ csrf_field() }}
+
+          @if (!empty($isGlobal))
+            <div class="form-group">
+              <label for="mode" class="col-sm-2 control-label">{{ __('adamticketagingcolors::messages.global_mode') }}</label>
+              <div class="col-sm-6">
+                <select id="mode" name="mode" class="form-control">
+                  <option value="inherit" @if ($mode === 'inherit') selected @endif>{{ __('adamticketagingcolors::messages.global_inherit') }}</option>
+                  <option value="custom" @if ($mode === 'custom') selected @endif>{{ __('adamticketagingcolors::messages.global_custom') }}</option>
+                </select>
+                <p class="block-help">{{ __('adamticketagingcolors::messages.global_help') }}</p>
+              </div>
+            </div>
+          @endif
 
           <div class="form-group">
             <label for="enabled" class="col-sm-2 control-label">{{ __('adamticketagingcolors::messages.enabled') }}</label>

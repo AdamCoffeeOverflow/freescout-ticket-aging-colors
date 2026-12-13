@@ -68,7 +68,7 @@ class MailboxSettings
 
     public static function optionKey(int $mailboxId): string
     {
-        return self::ALIAS.'.mailbox_settings.'.$mailboxId;
+        return $mailboxId === 0 ? self::ALIAS.'.global_settings' : self::ALIAS.'.mailbox_settings.'.$mailboxId;
     }
 
     public static function getMailboxSettings(int $mailboxId): array
@@ -150,6 +150,14 @@ class MailboxSettings
             $merged['red_color'] = (string)$merged['deep_red_color'];
         }
 
+        $merged['enabled'] = filter_var($merged['enabled'], FILTER_VALIDATE_BOOLEAN);
+        foreach (['green','yellow','orange','red'] as $level) {
+            $key = $level.'_color';
+            if (!is_string($merged[$key]) || !preg_match('/^#[0-9a-fA-F]{6}$/D', $merged[$key])) {
+                $merged[$key] = self::defaults()[$key];
+            }
+        }
+
         // Sanitize numbers
         foreach (['green_value','yellow_value','orange_value','red_value'] as $k) {
             $merged[$k] = max(0, (int)($merged[$k] ?? 0));
@@ -196,6 +204,36 @@ class MailboxSettings
         return self::$mergedCache[$mailboxId];
     }
 
+
+    // Zero is an internal settings-profile key, never a database mailbox ID.
+    public static function isGlobalMailboxRequest(): bool
+    {
+        $route = request()->route();
+        if (!$route) {
+            return false;
+        }
+        $uri = trim($route->uri(), '/');
+        $prefix = trim(\Helper::getSubdirectory(), '/');
+        if ($prefix !== '' && strpos($uri, $prefix.'/') === 0) {
+            $uri = substr($uri, strlen($prefix) + 1);
+        }
+        // Public issue #1679 documents this route family; paid-module
+        // versions and AJAX rendering must be confirmed on installation.
+        return $uri === 'global-mailbox' || strpos($uri, 'global-mailbox/') === 0;
+    }
+
+    public static function globalMode(): string
+    {
+        $raw = self::getMailboxSettings(0);
+        return isset($raw['mode']) && $raw['mode'] === 'custom' ? 'custom' : 'inherit';
+    }
+
+    public static function effectiveSettings(int $mailboxId): array
+    {
+        return self::getMergedForMailbox(
+            self::isGlobalMailboxRequest() && self::globalMode() === 'custom' ? 0 : $mailboxId
+        );
+    }
 
     public static function saveMailboxSettings(int $mailboxId, array $data): void
     {

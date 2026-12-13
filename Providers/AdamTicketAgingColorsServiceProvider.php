@@ -17,7 +17,7 @@ if (!defined('ADAMTICKETAGINGCOLORS_MODULE')) {
 class AdamTicketAgingColorsServiceProvider extends ServiceProvider
 {
     const ALIAS = ADAMTICKETAGINGCOLORS_MODULE;
-    const VERSION = '1.1.14';
+    const VERSION = '1.2.0-rc.1';
 
     public function boot()
     {
@@ -106,7 +106,7 @@ class AdamTicketAgingColorsServiceProvider extends ServiceProvider
 
             $settingsCache = $request->attributes->get('adamtac_mailbox_settings_cache', []);
             if (!isset($settingsCache[$mailboxId])) {
-                $settingsCache[$mailboxId] = MailboxSettings::getMergedForMailbox($mailboxId);
+                $settingsCache[$mailboxId] = MailboxSettings::effectiveSettings($mailboxId);
                 $request->attributes->set('adamtac_mailbox_settings_cache', $settingsCache);
             }
             $settings = $settingsCache[$mailboxId];
@@ -229,6 +229,12 @@ class AdamTicketAgingColorsServiceProvider extends ServiceProvider
             echo view(self::ALIAS.'::mailboxes/menu_item', ['mailbox' => $mailbox])->render();
         });
 
+        \Eventy::addAction('menu.manage.append', function () {
+            if (Auth::check() && Auth::user()->isAdmin()) {
+                echo '<li><a href="'.e(route('adamticketagingcolors.global.settings')).'">'.e(__('adamticketagingcolors::messages.global_title')).'</a></li>';
+            }
+        }, 20, 0);
+
         // Preload data for conversations table.
         // Priority 30: run after most modules (ex: CustomFields) so we don't lose preloaded props.
         \Eventy::addFilter('conversations_table.preload_table_data', function($conversations) {
@@ -251,7 +257,7 @@ class AdamTicketAgingColorsServiceProvider extends ServiceProvider
             $needsWaitingSinceBaseline = false;
             foreach (array_keys($mailboxIds) as $mid) {
                 try {
-                    $s = MailboxSettings::getMergedForMailbox((int)$mid);
+                    $s = MailboxSettings::effectiveSettings((int)$mid);
                     if (!empty($s['enabled'])) {
                         $anyEnabled = true;
                         $baseline = $s['baseline'] ?? 'status_change';
@@ -295,9 +301,13 @@ class AdamTicketAgingColorsServiceProvider extends ServiceProvider
             // Waiting-since field for this folder (if any).
             $waitingSinceField = null;
             $folderId = request()->route('folder_id') ?? request()->get('folder_id') ?? request()->input('folder_id');
-            if ($needsWaitingSinceBaseline && $folderId) {
+            if ($needsWaitingSinceBaseline && MailboxSettings::isGlobalMailboxRequest()) {
+                // Synthetic global folder IDs must not be looked up in folders.
+                // Active folders in core use last_reply_at.
+                $waitingSinceField = 'last_reply_at';
+            } elseif ($needsWaitingSinceBaseline && $folderId && count($mailboxIds) === 1) {
                 try {
-                    $folder = \App\Folder::find((int)$folderId);
+                    $folder = \App\Folder::where('mailbox_id', (int)array_keys($mailboxIds)[0])->find((int)$folderId);
                     if ($folder) {
                         $waitingSinceField = $folder->getWaitingSinceField();
                     }
@@ -341,14 +351,10 @@ class AdamTicketAgingColorsServiceProvider extends ServiceProvider
                 return;
             }
 
-            echo '<span class="adamtac-row-marker" data-adamtac-class="'.e($cls).'" aria-hidden="true"></span>';
+            $settings = MailboxSettings::effectiveSettings((int)$conversation->mailbox_id);
+            echo view(self::ALIAS.'::layouts/css_vars', ['cls' => $cls, 'settings' => $settings])->render();
         }, 10, 1);
 
-        // Expose settings to the layout so CSS variables can be set per mailbox view.
-        \Eventy::addAction('layout.body_bottom', function() {
-            // We set CSS vars per mailbox on pages that have mailbox_id in body attrs.
-            // This is lightweight; actual values are read from options when needed.
-            echo view(self::ALIAS.'::layouts/css_vars')->render();
-        }, 10, 1);
+
     }
 }
