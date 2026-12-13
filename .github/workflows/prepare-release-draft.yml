@@ -1,0 +1,157 @@
+name: Prepare compatibility release draft
+on:
+  push:
+    branches: ['release-draft/1.2.0-rc.1']
+    paths: ['.github/workflows/prepare-release-draft.yml']
+permissions:
+  contents: write
+concurrency:
+  group: draft-v1.2.0-rc.1
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: '1.2.0-rc.1'
+      TAG: 'v1.2.0-rc.1'
+      OLD_TAG: 'v1.1.14'
+      MODULE: 'AdamTicketAgingColors'
+      SOURCE_SHA: '56a3279f65f9cebad14b86afffcbebd05498c881'
+      CHANGED: '["Support/MailboxSettings.php","Http/Controllers/MailboxSettingsController.php","Providers/AdamTicketAgingColorsServiceProvider.php","Http/routes.php","Resources/views/mailboxes/settings.blade.php","Resources/views/layouts/css_vars.blade.php","Public/js/module.js","Resources/lang/en/messages.php","Resources/lang/de/messages.php","module.json","version.txt","README.md","CHANGELOG.md"]'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '56a3279f65f9cebad14b86afffcbebd05498c881'
+          persist-credentials: false
+      - name: Test profile scope and mixed-mailbox styling
+        shell: bash
+        run: |
+          set -euo pipefail
+          php <<'PHP'
+          <?php
+          class Config { public static function get($key, $default) { return $default; } }
+          class Option {
+              public static $data = [];
+              public static function get($key) { return self::$data[$key] ?? null; }
+              public static function set($key, $value) { self::$data[$key] = $value; }
+          }
+          class Helper { public static function getSubdirectory() { return 'desk'; } }
+          class FakeRoute { public $path = ''; public function uri() { return $this->path; } }
+          class FakeRequest { public $r; public function route() { return $this->r; } }
+          $request = new FakeRequest();
+          $request->r = new FakeRoute();
+          function request() { return $GLOBALS['request']; }
+          require 'Support/MailboxSettings.php';
+          use Modules\AdamTicketAgingColors\Support\MailboxSettings as S;
+          function check($ok, $msg) { if (!$ok) throw new RuntimeException($msg); echo "PASS ".$msg.PHP_EOL; }
+          S::saveMailboxSettings(10, ['yellow_intensity'=>35, 'yellow_value'=>3]);
+          S::saveMailboxSettings(20, ['yellow_intensity'=>85, 'yellow_value'=>9, 'enabled'=>false]);
+          $request->r->path = 'desk/global-mailbox/{folder_id}';
+          check(S::isGlobalMailboxRequest(), 'global route with subdirectory');
+          check(S::globalMode()==='inherit', 'default inheritance');
+          check(S::effectiveSettings(10)['yellow_intensity']===35, 'mailbox A profile');
+          check(S::effectiveSettings(20)['yellow_intensity']===85 && !S::effectiveSettings(20)['enabled'], 'mailbox B profile and disabled state');
+          S::saveMailboxSettings(0, ['mode'=>'custom','yellow_intensity'=>60,'yellow_value'=>5,'yellow_color'=>'#123456']);
+          check(S::globalMode()==='custom', 'global custom mode saved');
+          check(S::effectiveSettings(10)['yellow_intensity']===60 && S::effectiveSettings(20)['yellow_value']===5, 'same custom profile across mailboxes');
+          $request->r->path='desk/mailbox/{id}/{folder_id}';
+          check(!S::isGlobalMailboxRequest() && S::effectiveSettings(10)['yellow_intensity']===35, 'normal mailbox unaffected');
+          $request->r->path='desk/global-mailbox-elsewhere';
+          check(!S::isGlobalMailboxRequest(), 'unrelated route excluded');
+          S::saveMailboxSettings(0, ['mode'=>'inherit','yellow_color'=>'bad; color:red']);
+          $request->r->path='desk/global-mailbox/{folder_id}';
+          check(S::effectiveSettings(10)['yellow_intensity']===35,'switch back to inheritance');
+          check(S::getMergedForMailbox(0)['yellow_color']==='#FFC107','invalid CSS palette sanitized');
+          check(isset(Option::$data['adamticketagingcolors.global_settings']) && !isset(Option::$data['adamticketagingcolors.mailbox_settings.0']),'distinct global option key');
+          
+          PHP
+          node --check Public/js/module.js
+          python3 - <<'PY'
+          import pathlib, subprocess, tempfile
+          root=pathlib.Path.cwd()
+          css=(root/'Public/css/module.css').as_uri()
+          js=(root/'Public/js/module.js').as_uri()
+          fixture='''<!doctype html><html data-fs-mode="dark"><head><link rel="stylesheet" href="CSS"></head><body>
+          <table class="table-conversations"><tbody>
+          <tr id="a" class="conv-active"><td class="conv-current"></td><td><span class="adamtac-row-marker" data-adamtac-class="adamtac-row adamtac-yellow adamtac-no-pulse" data-adamtac-yellow-color="#FFC107" data-adamtac-yellow-intensity="35"></span></td></tr>
+          <tr id="b" class="conv-active"><td class="conv-current"></td><td><span class="adamtac-row-marker" data-adamtac-class="adamtac-row adamtac-yellow adamtac-no-pulse" data-adamtac-yellow-color="#FFC107" data-adamtac-yellow-intensity="85"></span></td></tr>
+          </tbody></table><script src="JS"></script><script>
+          function check() {
+           var a=document.getElementById('a'),b=document.getElementById('b');
+           var ok=a.classList.contains('adamtac-yellow') && b.classList.contains('adamtac-yellow') &&
+           getComputedStyle(a).getPropertyValue('--adamtac-yellow-intensity').trim()==='35' &&
+           getComputedStyle(b).getPropertyValue('--adamtac-yellow-intensity').trim()==='85';
+           document.body.setAttribute('data-qa',ok?'PASS':'FAIL');
+          }
+          setTimeout(check,300);
+          </script></body></html>'''.replace('CSS',css).replace('JS',js)
+          with tempfile.TemporaryDirectory() as tmp:
+              p=pathlib.Path(tmp)/'test.html'
+              p.write_text(fixture)
+              out=subprocess.run(['google-chrome','--headless','--no-sandbox','--disable-gpu','--allow-file-access-from-files','--disable-dev-shm-usage','--user-data-dir='+tmp+'/profile','--virtual-time-budget=1200','--dump-dom',p.as_uri()],capture_output=True,text=True,timeout=45,check=True).stdout
+              assert 'data-qa="PASS"' in out, out[-1500:]
+              print('PASS mixed-mailbox row CSSOM fixture')
+          
+          PY
+      - name: Package the exact previous release file inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/previous" "$RUNNER_TEMP/release"
+          gh release download "$OLD_TAG" --pattern "$MODULE.zip" --dir "$RUNNER_TEMP/previous"
+          python3 - <<'PY'
+          import os, json, pathlib, zipfile, subprocess
+          module,version=(os.environ[k] for k in ('MODULE','VERSION'))
+          tmp=pathlib.Path(os.environ['RUNNER_TEMP'])
+          old=tmp/'previous'/(module+'.zip')
+          target=tmp/'release'/(module+'.zip')
+          assert json.loads(pathlib.Path('module.json').read_text())['version']==version
+          assert pathlib.Path('version.txt').read_text().strip()==version
+          with zipfile.ZipFile(old) as z:
+              files=[i.filename for i in z.infolist() if not i.is_dir()]
+          assert files and len(files)==len(set(files))
+          assert all(p.startswith(module+'/') for p in files)
+          paths={p[len(module)+1:] for p in files}
+          changed=set(json.loads(os.environ['CHANGED']))
+          assert changed <= paths, 'Changed files missing from previous package: '+str(changed-paths)
+          forbidden={'.git','.github','.gitignore','.gitattributes','.env','__MACOSX','.DS_Store','scripts','tests','node_modules'}
+          for p in sorted(paths):
+              f=pathlib.PurePosixPath(p)
+              assert not f.is_absolute() and '..' not in f.parts and not (set(f.parts)&forbidden), 'Unexpected archive entry: '+p
+              assert pathlib.Path(p).is_file() and not pathlib.Path(p).is_symlink(), 'Missing source file: '+p
+              if p.endswith('.php') and not p.endswith('.blade.php') and not p.startswith('vendor/'):
+                  subprocess.run(['php','-l',p],check=True)
+          with zipfile.ZipFile(target,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as z:
+              for p in sorted(paths):
+                  z.write(p,module+'/'+p)
+          with zipfile.ZipFile(target) as z:
+              assert z.testzip() is None
+              assert set(z.namelist())==set(files)
+          print('Previous release file inventory matched exactly:',len(files),'files')
+          
+          PY
+          cd "$RUNNER_TEMP/release"
+          sha256sum "$MODULE.zip"
+      - name: Create draft release with verified package
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name' | grep -Fx "$TAG"; then
+            echo 'Release already exists; refusing to replace it.' >&2
+            exit 1
+          fi
+          cd "$RUNNER_TEMP/release"
+          cat > "$RUNNER_TEMP/release-notes.md" <<'NOTES'
+          ## Global Mailbox compatibility — release candidate
+          
+          - Adds independent administrator settings under Manage → Ticket Aging Colors — Global Mailbox.
+          - Choose original mailbox settings or a custom Global Mailbox profile.
+          - Applies palette and intensity per conversation, not per page.
+          - Avoids synthetic folder ID lookups for global active conversations.
+          
+          **Testing build for issue #20.** Paid Global Mailbox rendering and AJAX routes have not been verified on an installation. Do not deploy to production without testing. No schema changes. Main and stable release remain unchanged.
+          NOTES
+          gh release create "$TAG" "$MODULE.zip" --draft --prerelease --target "$SOURCE_SHA" --title "$VERSION" --notes-file "$RUNNER_TEMP/release-notes.md"
+          gh release view "$TAG" --json url,isDraft,assets --jq '{url,isDraft,assets:[.assets[].name]}'
