@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.13 - UNRELEASED
+
+### Added
+
+- Optional per-level customer and conversation column highlighting, with indicator-only defaults for existing and new mailboxes.
+- German translations for settings, highlight options and save confirmation.
+
+### Fixed
+
+- Added a static CSS tint fallback for browsers without color-mix support.
+- Column highlighting is confined to desktop layouts; the existing responsive indicator remains unchanged.
+
 ## 1.1.12 - 2026-09-10
 
 ### Fixed
