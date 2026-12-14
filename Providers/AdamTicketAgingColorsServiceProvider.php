@@ -267,10 +267,10 @@ class AdamTicketAgingColorsServiceProvider extends ServiceProvider
 
     /**
      * Attach the timestamps the aging class needs.
-     * $folderId overrides the request folder for the sidebar list, where
-     * polycast does not post folder_id. Null keeps the table lookup.
+     * Published active sidebar rows use the native last_reply_at baseline.
+     * The main table retains its folder-specific lookup.
      */
-    public function preloadConversations($conversations, $folderId = null)
+    public function preloadConversations($conversations, $sidebar = false)
     {
         if (!$conversations || !count($conversations)) {
             return $conversations;
@@ -334,17 +334,15 @@ class AdamTicketAgingColorsServiceProvider extends ServiceProvider
 
         // Waiting-since field for this folder (if any).
         $waitingSinceField = null;
-        if ($folderId === null || $folderId === '') {
-            $folderId = request()->route('folder_id') ?? request()->get('folder_id') ?? request()->input('folder_id');
-        }
-        if ($needsWaitingSinceBaseline && MailboxSettings::isGlobalMailboxRequest()) {
-            // Synthetic global folder IDs must not be looked up in folders.
-            // Active folders in core use last_reply_at.
+        $folderId = $sidebar ? null : (request()->route('folder_id') ?? request()->get('folder_id') ?? request()->input('folder_id'));
+        if ($needsWaitingSinceBaseline && ($sidebar || MailboxSettings::isGlobalMailboxRequest())) {
+            // Published active sidebar rows and global active folders use last_reply_at.
+            // Do not infer a folder from a polycast subscription or chat request.
             $waitingSinceField = 'last_reply_at';
         } elseif ($needsWaitingSinceBaseline && $folderId && count($mailboxIds) === 1) {
             try {
                 $folder = \App\Folder::where('mailbox_id', (int)array_keys($mailboxIds)[0])->find((int)$folderId);
-                if ($folder) {
+                if ($folder && Auth::check() && Auth::user()->can('view', $folder)) {
                     $waitingSinceField = $folder->getWaitingSinceField();
                 }
             } catch (\Throwable $e) {

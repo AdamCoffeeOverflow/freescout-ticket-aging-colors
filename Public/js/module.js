@@ -55,7 +55,7 @@
 
         for (var i = 0; i < markers.length; i++) {
             var marker = markers[i];
-            var row = closestTag(marker, 'tr') || closestChatItem(marker);
+            var row = closestChatItem(marker) || closestTag(marker, 'tr');
 
             safeAddAgingClasses(row, marker.getAttribute('data-adamtac-class'));
 
