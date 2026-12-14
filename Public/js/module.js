@@ -4,6 +4,16 @@
 (function () {
     'use strict';
 
+    function closestChatItem(el) {
+        while (el && el.nodeType === 1) {
+            if (el.tagName === 'LI' && el.classList && el.classList.contains('chat-item')) {
+                return el;
+            }
+            el = el.parentNode;
+        }
+        return null;
+    }
+
     function closestTag(el, tagName) {
         tagName = String(tagName || '').toUpperCase();
         while (el && el.nodeType === 1) {
@@ -45,7 +55,7 @@
 
         for (var i = 0; i < markers.length; i++) {
             var marker = markers[i];
-            var row = closestTag(marker, 'tr');
+            var row = closestTag(marker, 'tr') || closestChatItem(marker);
 
             safeAddAgingClasses(row, marker.getAttribute('data-adamtac-class'));
 

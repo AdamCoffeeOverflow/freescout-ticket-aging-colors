@@ -393,6 +393,48 @@ html[data-fs-mode] .table-conversations tr.conv-active.adamtac-row.adamtac-red {
     }
 }
 
+/* Open-ticket sidebar and chat list. Core paints one inset bar on every
+ * active item via `.chats li.new`. Recolor that bar with the same level,
+ * intensity and pulse as the table. The column itself is hidden below 992px. */
+.chats > li.chat-item.adamtac-row.adamtac-green {
+    --adamtac-native-rgb: var(--adamtac-green-rgb);
+    --adamtac-native-intensity: var(--adamtac-green-intensity);
+    --adamtac-native-duration: 3.2s;
+    --fs-row-active-bar: rgba(var(--adamtac-native-rgb), calc(var(--adamtac-native-intensity) / 100));
+}
+
+.chats > li.chat-item.adamtac-row.adamtac-yellow {
+    --adamtac-native-rgb: var(--adamtac-yellow-rgb);
+    --adamtac-native-intensity: var(--adamtac-yellow-intensity);
+    --adamtac-native-duration: 3s;
+    --fs-row-active-bar: rgba(var(--adamtac-native-rgb), calc(var(--adamtac-native-intensity) / 100));
+}
+
+.chats > li.chat-item.adamtac-row.adamtac-orange {
+    --adamtac-native-rgb: var(--adamtac-orange-rgb);
+    --adamtac-native-intensity: var(--adamtac-orange-intensity);
+    --adamtac-native-duration: 2.5s;
+    --fs-row-active-bar: rgba(var(--adamtac-native-rgb), calc(var(--adamtac-native-intensity) / 100));
+}
+
+.chats > li.chat-item.adamtac-row.adamtac-red {
+    --adamtac-native-rgb: var(--adamtac-red-rgb);
+    --adamtac-native-intensity: var(--adamtac-red-intensity);
+    --adamtac-native-duration: 2s;
+    --fs-row-active-bar: rgba(var(--adamtac-native-rgb), calc(var(--adamtac-native-intensity) / 100));
+}
+
+.chats > li.chat-item.adamtac-row {
+    box-shadow: inset 3px 0 0 var(--fs-row-active-bar);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .chats > li.chat-item.adamtac-row:not(.adamtac-no-pulse) {
+        animation: adamtac-native-bar var(--adamtac-native-duration, 3s) ease-in-out infinite;
+        animation-delay: calc(-1s * var(--adamtac-sync));
+    }
+}
+
 /* Use the native surface token for optional desktop column washes. */
 @supports (background-color: color-mix(in srgb, red 18%, white)) {
     @media (min-width: 1001px) {
