@@ -5,6 +5,7 @@ namespace Modules\AdamTicketAgingColors\Providers;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Modules\AdamTicketAgingColors\Support\ConvListAging;
 use Modules\AdamTicketAgingColors\Support\MailboxSettings;
 use App\Thread;
 use Carbon\Carbon;
@@ -17,7 +18,7 @@ if (!defined('ADAMTICKETAGINGCOLORS_MODULE')) {
 class AdamTicketAgingColorsServiceProvider extends ServiceProvider
 {
     const ALIAS = ADAMTICKETAGINGCOLORS_MODULE;
-    const VERSION = '1.2.1';
+    const VERSION = '1.2.2';
 
     public function boot()
     {
@@ -83,7 +84,7 @@ class AdamTicketAgingColorsServiceProvider extends ServiceProvider
         return $url.'?v='.rawurlencode(self::VERSION);
     }
 
-    protected function getAgingRowClass($conversation): string
+    public function getAgingRowClass($conversation): string
     {
         try {
             // Keep caches request-scoped to avoid cross-request data retention under long-lived workers.
@@ -232,96 +233,7 @@ class AdamTicketAgingColorsServiceProvider extends ServiceProvider
         // Preload data for conversations table.
         // Priority 30: run after most modules (ex: CustomFields) so we don't lose preloaded props.
         \Eventy::addFilter('conversations_table.preload_table_data', function($conversations) {
-            if (!$conversations || !count($conversations)) {
-                return $conversations;
-            }
-
-            // Fast exit: if none of the mailboxes on this page has the module enabled,
-            // skip any additional DB work.
-            $mailboxIds = [];
-            foreach ($conversations as $c) {
-                if (!isset($c->mailbox_id)) {
-                    continue;
-                }
-                $mailboxIds[(int)$c->mailbox_id] = true;
-            }
-
-            $anyEnabled = false;
-            $needsStatusChangeBaseline = false;
-            $needsWaitingSinceBaseline = false;
-            foreach (array_keys($mailboxIds) as $mid) {
-                try {
-                    $s = MailboxSettings::effectiveSettings((int)$mid);
-                    if (!empty($s['enabled'])) {
-                        $anyEnabled = true;
-                        $baseline = $s['baseline'] ?? 'status_change';
-                        if ($baseline === 'status_change') {
-                            $needsStatusChangeBaseline = true;
-                        }
-                        if ($baseline === 'waiting_since') {
-                            $needsWaitingSinceBaseline = true;
-                        }
-                    }
-                } catch (\Throwable $e) {
-                    // ignore
-                }
-            }
-            if (!$anyEnabled) {
-                return $conversations;
-            }
-
-            // Collect conversation IDs
-            $ids = [];
-            foreach ($conversations as $c) {
-                $ids[] = $c->id;
-            }
-
-            $map = [];
-            if ($needsStatusChangeBaseline) {
-                // Last status change timestamp per conversation (max lineitem status_changed)
-                $rows = DB::table('threads')
-                    ->select('conversation_id', DB::raw('MAX(created_at) as last_status_changed_at'))
-                    ->whereIn('conversation_id', $ids)
-                    ->where('type', Thread::TYPE_LINEITEM)
-                    ->where('action_type', Thread::ACTION_TYPE_STATUS_CHANGED)
-                    ->groupBy('conversation_id')
-                    ->get();
-
-                foreach ($rows as $r) {
-                    $map[(int)$r->conversation_id] = $r->last_status_changed_at;
-                }
-            }
-
-            // Waiting-since field for this folder (if any).
-            $waitingSinceField = null;
-            $folderId = request()->route('folder_id') ?? request()->get('folder_id') ?? request()->input('folder_id');
-            if ($needsWaitingSinceBaseline && MailboxSettings::isGlobalMailboxRequest()) {
-                // Synthetic global folder IDs must not be looked up in folders.
-                // Active folders in core use last_reply_at.
-                $waitingSinceField = 'last_reply_at';
-            } elseif ($needsWaitingSinceBaseline && $folderId && count($mailboxIds) === 1) {
-                try {
-                    $folder = \App\Folder::where('mailbox_id', (int)array_keys($mailboxIds)[0])->find((int)$folderId);
-                    if ($folder) {
-                        $waitingSinceField = $folder->getWaitingSinceField();
-                    }
-                } catch (\Throwable $e) {
-                    // ignore
-                }
-            }
-            if ($waitingSinceField && !is_string($waitingSinceField)) {
-                $waitingSinceField = null;
-            }
-            if ($waitingSinceField && !preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $waitingSinceField)) {
-                $waitingSinceField = null;
-            }
-
-            foreach ($conversations as $c) {
-                $c->adamtac_last_status_changed_at = $map[$c->id] ?? null;
-                $c->adamtac_waiting_since_field = $waitingSinceField; // same for all in folder view
-            }
-
-            return $conversations;
+            return $this->preloadConversations($conversations);
         }, 30, 1);
 
         // Newer FreeScout builds expose a row-class hook directly inside the <tr class="..."> attribute.
@@ -349,6 +261,108 @@ class AdamTicketAgingColorsServiceProvider extends ServiceProvider
             echo view(self::ALIAS.'::layouts/css_vars', ['cls' => $cls, 'settings' => $settings])->render();
         }, 10, 1);
 
+        // The open-ticket sidebar and the chat list share conv_list and have no row hook.
+        ConvListAging::register($this);
+    }
 
+    /**
+     * Attach the timestamps the aging class needs.
+     * $folderId overrides the request folder for the sidebar list, where
+     * polycast does not post folder_id. Null keeps the table lookup.
+     */
+    public function preloadConversations($conversations, $folderId = null)
+    {
+        if (!$conversations || !count($conversations)) {
+            return $conversations;
+        }
+
+        // Fast exit: if none of the mailboxes on this page has the module enabled,
+        // skip any additional DB work.
+        $mailboxIds = [];
+        foreach ($conversations as $c) {
+            if (!isset($c->mailbox_id)) {
+                continue;
+            }
+            $mailboxIds[(int)$c->mailbox_id] = true;
+        }
+
+        $anyEnabled = false;
+        $needsStatusChangeBaseline = false;
+        $needsWaitingSinceBaseline = false;
+        foreach (array_keys($mailboxIds) as $mid) {
+            try {
+                $s = MailboxSettings::effectiveSettings((int)$mid);
+                if (!empty($s['enabled'])) {
+                    $anyEnabled = true;
+                    $baseline = $s['baseline'] ?? 'status_change';
+                    if ($baseline === 'status_change') {
+                        $needsStatusChangeBaseline = true;
+                    }
+                    if ($baseline === 'waiting_since') {
+                        $needsWaitingSinceBaseline = true;
+                    }
+                }
+            } catch (\Throwable $e) {
+                // ignore
+            }
+        }
+        if (!$anyEnabled) {
+            return $conversations;
+        }
+
+        // Collect conversation IDs
+        $ids = [];
+        foreach ($conversations as $c) {
+            $ids[] = $c->id;
+        }
+
+        $map = [];
+        if ($needsStatusChangeBaseline) {
+            // Last status change timestamp per conversation (max lineitem status_changed)
+            $rows = DB::table('threads')
+                ->select('conversation_id', DB::raw('MAX(created_at) as last_status_changed_at'))
+                ->whereIn('conversation_id', $ids)
+                ->where('type', Thread::TYPE_LINEITEM)
+                ->where('action_type', Thread::ACTION_TYPE_STATUS_CHANGED)
+                ->groupBy('conversation_id')
+                ->get();
+
+            foreach ($rows as $r) {
+                $map[(int)$r->conversation_id] = $r->last_status_changed_at;
+            }
+        }
+
+        // Waiting-since field for this folder (if any).
+        $waitingSinceField = null;
+        if ($folderId === null || $folderId === '') {
+            $folderId = request()->route('folder_id') ?? request()->get('folder_id') ?? request()->input('folder_id');
+        }
+        if ($needsWaitingSinceBaseline && MailboxSettings::isGlobalMailboxRequest()) {
+            // Synthetic global folder IDs must not be looked up in folders.
+            // Active folders in core use last_reply_at.
+            $waitingSinceField = 'last_reply_at';
+        } elseif ($needsWaitingSinceBaseline && $folderId && count($mailboxIds) === 1) {
+            try {
+                $folder = \App\Folder::where('mailbox_id', (int)array_keys($mailboxIds)[0])->find((int)$folderId);
+                if ($folder) {
+                    $waitingSinceField = $folder->getWaitingSinceField();
+                }
+            } catch (\Throwable $e) {
+                // ignore
+            }
+        }
+        if ($waitingSinceField && !is_string($waitingSinceField)) {
+            $waitingSinceField = null;
+        }
+        if ($waitingSinceField && !preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $waitingSinceField)) {
+            $waitingSinceField = null;
+        }
+
+        foreach ($conversations as $c) {
+            $c->adamtac_last_status_changed_at = $map[$c->id] ?? null;
+            $c->adamtac_waiting_since_field = $waitingSinceField; // same for all in folder view
+        }
+
+        return $conversations;
     }
 }

@@ -19,7 +19,7 @@ FreeScout module that adds a **left-side aging accent bar** on each conversation
 
 - Applies **only** to tickets in **Active** status.
 - Does **not** apply to **Closed** tickets.
-- Adds a CSS-driven **accent bar** visible in conversation list, including the mobile conversation list view.
+- Adds a CSS-driven **accent bar** visible in conversation list, including the mobile conversation list view and the sidebar list shown beside an open ticket.
 - Lets each mailbox keep the default breathing animation or display a static accent bar.
 - Includes English, Russian, and Portuguese (Portugal) translations for the module settings UI.
 - Supports **four escalation levels** (New (level 0) / Level 1 / Level 2 / Level 3), each with:
@@ -70,7 +70,7 @@ FreeScout creates `/public/modules/adamticketagingcolors` as a symlink to the mo
 
 ## Compatibility
 
-- FreeScout 1.8.255: desktop aging colors reuse the core active-row indicator instead of painting a second bar. Mobile retains the existing marker because the native bar is desktop-only. Source checked; live FreeScout verification pending.
+- FreeScout 1.8.255: desktop aging colors reuse the core active-row indicator instead of painting a second bar. Mobile retains the existing marker because the native bar is desktop-only. The open-ticket sidebar recolors core's `.chats li` inset bar. That partial has no row hook, so the module patches it at render time and leaves the original template in place when the markup is not recognized.
 
 - Built using FreeScout’s module hooks and options conventions.
 - No database migrations or schema changes.
