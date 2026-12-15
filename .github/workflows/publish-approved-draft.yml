@@ -1,0 +1,24 @@
+name: Publish approved 1.2.2 release
+on:
+  push:
+    branches: ['release-draft/1.2.2']
+    paths: ['.github/workflows/publish-approved-draft.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Verify merged source and publish release
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq '.commit.tree.sha')" = '387b96b506ba4bd0d51db75b0005139957a00cc0'
+          endpoint="repos/$GH_REPO/releases/482472859"
+          current="$(gh api "$endpoint")"
+          jq -e --arg target 'd52586f1f4000b9e2c3d3dde10a3f2db5bca5d14' '(.tag_name == "v1.2.2") and (.target_commitish == $target) and (.prerelease == false) and ([.assets[].id] | sort == [882399944,882399945]) and (all(.assets[]; .state == "uploaded"))' <<< "$current" >/dev/null
+          gh api --method PATCH "$endpoint" -F draft=false -F prerelease=false -f make_latest=true --jq '{tag_name,draft,prerelease,published_at,html_url}'
+          gh api "repos/$GH_REPO/releases/latest" --jq '.tag_name' | grep -Fx v1.2.2
