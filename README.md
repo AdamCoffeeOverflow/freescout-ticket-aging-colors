@@ -70,7 +70,7 @@ FreeScout creates `/public/modules/adamticketagingcolors` as a symlink to the mo
 
 ## Compatibility
 
-- FreeScout 1.8.255: desktop aging colors reuse the core active-row indicator instead of painting a second bar. Mobile retains the existing marker because the native bar is desktop-only. The open-ticket sidebar recolors core's `.chats li` inset bar. That partial has no row hook, so the module patches it at render time and leaves the original template in place when the markup is not recognized.
+- FreeScout 1.8.255: desktop aging colors reuse the core active-row indicator instead of painting a second bar. Mobile retains the existing marker because the native bar is desktop-only. The open-ticket sidebar and chat list use the same aging rules for published active conversations (contributed by NeptunedGmbH, #34). The module uses a guarded, module-owned Blade view for the exact FreeScout 1.8.255 partial. Unknown/overridden templates fall back to the native list; no core file or generated Blade source is modified. Live FreeScout verification remains outstanding.
 
 - Built using FreeScout’s module hooks and options conventions.
 - No database migrations or schema changes.

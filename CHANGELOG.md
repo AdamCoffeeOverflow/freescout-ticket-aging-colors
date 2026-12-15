@@ -4,7 +4,8 @@
 
 ### Fixed
 
-- Show the aging bar in FreeScout's open-ticket sidebar and chat list. Those lists render `conversations/partials/conv_list`, which has no row-class hook. The same level, intensity and pulse as the conversation table are applied there.
+- Show the aging bar in FreeScout's open-ticket sidebar and chat list. Those lists render `conversations/partials/conv_list`, which has no row-class hook. The same level, intensity and pulse as the conversation table are applied to published active sidebar/chat rows (thanks to NeptunedGmbH, #34).
+- Guard the replacement against the exact official FreeScout 1.8.255 template, retain the selected-row indicator and reduced-motion behavior, and avoid request-time template generation or folder inference.
 
 ## 1.2.1 - 2026-12-13
 

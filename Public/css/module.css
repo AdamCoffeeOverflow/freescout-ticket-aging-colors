@@ -395,7 +395,8 @@ html[data-fs-mode] .table-conversations tr.conv-active.adamtac-row.adamtac-red {
 
 /* Open-ticket sidebar and chat list. Core paints one inset bar on every
  * active item via `.chats li.new`. Recolor that bar with the same level,
- * intensity and pulse as the table. The column itself is hidden below 992px. */
+ * intensity and pulse as the table. Draw it on the link so the selected
+ * link's opaque background cannot cover the inset on its parent. */
 .chats > li.chat-item.adamtac-row.adamtac-green {
     --adamtac-native-rgb: var(--adamtac-green-rgb);
     --adamtac-native-intensity: var(--adamtac-green-intensity);
@@ -424,12 +425,16 @@ html[data-fs-mode] .table-conversations tr.conv-active.adamtac-row.adamtac-red {
     --fs-row-active-bar: rgba(var(--adamtac-native-rgb), calc(var(--adamtac-native-intensity) / 100));
 }
 
-.chats > li.chat-item.adamtac-row {
+.chats > li.chat-item.new.adamtac-row {
+    box-shadow: none;
+}
+
+.chats > li.chat-item.new.adamtac-row > a {
     box-shadow: inset 3px 0 0 var(--fs-row-active-bar);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-    .chats > li.chat-item.adamtac-row:not(.adamtac-no-pulse) {
+    .chats > li.chat-item.new.adamtac-row:not(.adamtac-no-pulse) > a {
         animation: adamtac-native-bar var(--adamtac-native-duration, 3s) ease-in-out infinite;
         animation-delay: calc(-1s * var(--adamtac-sync));
     }
