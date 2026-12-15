@@ -1,0 +1,102 @@
+name: Validate and package 1.2.2
+on:
+  push:
+    branches: ['release-draft/1.2.2']
+    paths: ['.github/workflows/prepare-release-draft.yml', '.github/qa/**']
+permissions:
+  contents: write
+concurrency:
+  group: draft-v1.2.2
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SOURCE_SHA: 'd52586f1f4000b9e2c3d3dde10a3f2db5bca5d14'
+      MODULE: AdamTicketAgingColors
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: freescout-help-desk/freescout
+          ref: 'e84ef40267075c8f76ebda80c023fd3f5a08d69d'
+          path: core
+          persist-credentials: false
+      - name: Verify exact official core rendering
+        run: |
+          set -euo pipefail
+          test "$(git -C core rev-parse HEAD)" = 'e84ef40267075c8f76ebda80c023fd3f5a08d69d'
+          php .github/qa/sidebar.php
+          node --check Public/js/module.js
+          python3 .github/qa/sidebar-browser.py
+      - name: Package reviewed source and verify upgrade
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/previous" "$RUNNER_TEMP/release" "$RUNNER_TEMP/old-upgrade"
+          gh release download v1.2.1 --pattern "$MODULE.zip" --dir "$RUNNER_TEMP/previous"
+          gh release download v1.1.12 --pattern "$MODULE.zip" --dir "$RUNNER_TEMP/old-upgrade"
+          python3 - <<'PY'
+          import os,json,pathlib,zipfile,subprocess
+          tmp=pathlib.Path(os.environ['RUNNER_TEMP'])
+          module=os.environ['MODULE']
+          with zipfile.ZipFile(tmp/'previous'/(module+'.zip')) as z:
+              previous={p for p in z.namelist() if not p.endswith('/')}
+          assert all(p.startswith(module+'/') for p in previous)
+          paths={p[len(module)+1:] for p in previous}|{'Support/ConvListAging.php','Resources/views/conversations/conv_list.blade.php'}
+          assert json.loads(pathlib.Path('module.json').read_text())['version']=='1.2.2'
+          assert pathlib.Path('version.txt').read_text().strip()=='1.2.2'
+          assert "const VERSION = '1.2.2'" in pathlib.Path('Providers/AdamTicketAgingColorsServiceProvider.php').read_text()
+          target=tmp/'release'/(module+'.zip')
+          with zipfile.ZipFile(target,'w',zipfile.ZIP_DEFLATED,compresslevel=9) as z:
+              for p in sorted(paths):
+                  assert '..' not in pathlib.PurePosixPath(p).parts and not pathlib.PurePosixPath(p).is_absolute()
+                  data=subprocess.check_output(['git','show',os.environ['SOURCE_SHA']+':'+p])
+                  assert pathlib.Path(p).read_bytes()==data
+                  if p.endswith('.php') and not p.endswith('.blade.php'):
+                      subprocess.run(['php','-l',p],check=True)
+                  z.writestr(module+'/'+p,data)
+          with zipfile.ZipFile(target) as z:
+              assert z.testzip() is None
+              assert set(z.namelist())=={module+'/'+p for p in paths}
+          print('PASS runtime inventory',len(paths),'files')
+          PY
+          php <<'PHP'
+          <?php
+          require 'core/vendor/autoload.php';
+          $dir = getenv('RUNNER_TEMP');
+          $target = $dir.'/upgrade-fixture';
+          mkdir($target);
+          foreach ([$dir.'/old-upgrade/AdamTicketAgingColors.zip', $dir.'/release/AdamTicketAgingColors.zip'] as $archive) {
+              $z = new \Chumper\Zipper\Zipper();
+              $z->make($archive)->extractTo($target);
+              unset($z);
+          }
+          $module = $target.'/AdamTicketAgingColors';
+          $manifest = json_decode(file_get_contents($module.'/module.json'), true);
+          if ($manifest['version'] !== '1.2.2' || trim(file_get_contents($module.'/version.txt')) !== '1.2.2' || !is_file($module.'/Support/ConvListAging.php') || !is_file($module.'/Resources/views/conversations/conv_list.blade.php')) {
+              throw new RuntimeException('Upgrade fixture failed');
+          }
+          echo "PASS official FreeScout Zipper extraction 1.1.12 -> 1.2.2 on writable fixture\n";
+          PHP
+          cd "$RUNNER_TEMP/release"
+          sha256sum "$MODULE.zip" > SHA256SUMS
+      - name: Create verified release draft
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/release"
+          cat > notes.md <<'NOTES'
+          ## What's Changed
+
+          - Aging colors now appear in the conversation sidebar and chat list, contributed by @NeptunedGmbH in #34.
+          - Reuses mailbox thresholds, palette, intensity and pulse for authorized published active tickets.
+          - Keeps the single indicator visible for selected rows and respects reduced motion.
+          - Uses a guarded module-owned view for the exact official FreeScout 1.8.255 template; unknown layouts fall back to core. No runtime template rewriting or core edits.
+          - Includes the 1.2.1 upgrade-view fix and Global Mailbox settings placement.
+
+          Verified against the official FreeScout 1.8.255 source, Blade/render fixtures, browser checks and a writable 1.1.12 ZIP upgrade fixture. Live installations and paid Global Mailbox remain unverified. The installation-specific directory creation error in #33 may require filesystem diagnostics.
+
+          **Full Changelog**: https://github.com/AdamCoffeeOverflow/freescout-ticket-aging-colors/compare/v1.2.1...v1.2.2
+          NOTES
+          gh release create v1.2.2 "$MODULE.zip" SHA256SUMS --draft --target "$SOURCE_SHA" --title "1.2.2" --notes-file notes.md
